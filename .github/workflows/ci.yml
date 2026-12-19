@@ -69,7 +69,7 @@ jobs:
           exit-code: "1"
       - name: Publish to GHCR
         run: |
-          echo "${{ secrets.GH_PAT }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "$IMAGE"
           DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")
           {
@@ -79,6 +79,7 @@ jobs:
             echo "| Digest | \`$DIGEST\` |"
             echo "| Model | \`$(cat health.json)\` |"
           } >> "$GITHUB_STEP_SUMMARY"
+
 
   bump-tag:
     name: bump image tag in deploy/
@@ -90,6 +91,8 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.GH_PAT }}
       - name: Point deploy/ at the new image
         run: |
           TAG="${GITHUB_SHA::7}"
