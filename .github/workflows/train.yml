@@ -25,6 +25,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # the gate reads the champion from the previous commit, so it needs history
+      - name: Did anything about the model change?
+        id: changes
+        run: |
+          BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if git diff --name-only "${BASE:-HEAD~1}" HEAD | grep -E '^(src/|data/|scripts/|requirements|artifacts/|\.github/workflows/train\.yml)'; then
+            echo "model=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "model=false" >> "$GITHUB_OUTPUT"
+            echo "No model-related files changed: gate skipped."
+          fi
+
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
@@ -33,9 +44,11 @@ jobs:
       - run: pip install -r requirements-dev.txt
 
       - name: Start MLflow (a fresh server for this run)
+        if: steps.changes.outputs.model == 'true'
         run: docker compose -f docker-compose.mlflow.yml up -d --wait
 
       - name: Find the champion to beat (from the base branch, or the previous commit)
+        if: steps.changes.outputs.model == 'true'
         run: |
           BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
           git show "${BASE:-HEAD~1}:artifacts/champion.json" > "$RUNNER_TEMP/champion.json" 2>/dev/null \
@@ -43,11 +56,13 @@ jobs:
             || { echo "No champion on the base yet: the first good model will be promoted."; rm -f "$RUNNER_TEMP/champion.json"; }
 
       - name: Train the candidates
+        if: steps.changes.outputs.model == 'true'
         run: |
           echo "BATCH=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           BATCH="${GITHUB_SHA::7}" python -m src.train.train_mlflow
 
       - name: Promotion gate (exit code 1 = blocked)
+        if: steps.changes.outputs.model == 'true'
         run: python scripts/promote.py --champion-file "$RUNNER_TEMP/champion.json"
 
       - name: Summary
