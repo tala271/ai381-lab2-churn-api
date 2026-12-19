@@ -69,7 +69,7 @@ jobs:
           exit-code: "1"
       - name: Publish to GHCR
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${{ secrets.GH_PAT }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "$IMAGE"
           DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")
           {
@@ -79,3 +79,30 @@ jobs:
             echo "| Digest | \`$DIGEST\` |"
             echo "| Model | \`$(cat health.json)\` |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  bump-tag:
+    name: bump image tag in deploy/
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Point deploy/ at the new image
+        run: |
+          TAG="${GITHUB_SHA::7}"
+          sed -i "s#\(image: ghcr.io/[^:]*\):.*#\1:${TAG}#" deploy/deployment.yaml
+          grep "image:" deploy/deployment.yaml
+      - name: Open a pull request with the change
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          TAG="${GITHUB_SHA::7}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "bump-image-${TAG}"
+          git commit -am "deploy: image tag ${TAG}"
+          git push origin "bump-image-${TAG}"
+          gh pr create --base main --title "deploy: image tag ${TAG}" --body "Automated by CI."
