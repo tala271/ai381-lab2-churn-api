@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: churn-api
-          image: ghcr.io/tala271/ai381-lab2-churn-api:bdafd13
+          image: ghcr.io/tala271/ai381-lab2-churn-api:does-not-exist
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
